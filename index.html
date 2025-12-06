@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>東京七日遊 2025 | Tokyo Itinerary</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Noto Sans TC', 'Noto Sans JP', sans-serif;
+            background-color: #f0f2f5; /* Slate 100 */
+            overflow: hidden;
+            color: #334155;
+        }
+        
+        .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        .leaflet-container { width: 100%; height: 100%; z-index: 10; }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        // --- Icons ---
+        const Icons = {
+            MapPin: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>,
+            Utensils: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>,
+            Sun: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>,
+            Cloud: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.5 19c0-3.037-2.463-5.5-5.5-5.5S6.5 15.963 6.5 19"/><path d="M17.5 13.5c2.5 0 4.5 2 4.5 4.5s-2 4.5-4.5 4.5h-12c-2.5 0-4.5-2-4.5-4.5s2-4.5 4.5-4.5"/></svg>,
+            Snowflake: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/></svg>,
+            Edit: () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>,
+            Trash: () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>,
+            Plus: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>,
+            X: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>,
+            Home: () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>,
+            Yen: () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 12.5-10"/><path d="M6 23V13"/><path d="M18 23V13"/></svg>,
+            Link: () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>,
+            FileText: () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg>,
+            Ticket: () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>
+        };
+
+        // --- Data ---
+        // Enhanced Data Structure: added cost, memo, bookingRef, link
+        const initialItinerary = [
+            {
+                id: 1, date: "12/19", dayOfWeek: "週五", title: "抵達與新宿",
+                activities: [
+                    { id: '1-1', time: "10:40", location: "成田機場 (NRT)", coords: [35.7719, 140.3929], desc: "抵達 NRT • 搭乘 N'EX 前往東京站", type: "transport", weather: "sunny", cost: 3000, memo: "記得先去綠色窗口換 JR Pass", bookingRef: "", link: "" },
+                    { id: '1-2', time: "14:00", location: "新宿 / 京橋", coords: [35.6901, 139.7005], desc: "飯店 Check-in • 新宿御苑 • 歌舞伎町", type: "activity", weather: "cloudy", cost: 1500, memo: "飯店寄放行李", bookingRef: "HOTEL-8823", link: "" },
+                    { id: '1-3', time: "19:00", location: "丸之內", coords: [35.6812, 139.7671], desc: "丸之內仲通聖誕點燈", type: "activity", weather: "clear", cost: 0, memo: "拍照景點", bookingRef: "", link: "" }
+                ]
+            },
+            {
+                id: 2, date: "12/20", dayOfWeek: "週六", title: "淺草與銀座奢華遊",
+                activities: [
+                    { id: '2-1', time: "09:00", location: "淺草寺", coords: [35.7148, 139.7967], desc: "雷門 • 仲見世通 • 求御守", type: "activity", weather: "sunny", cost: 500, memo: "早點去避開人潮", bookingRef: "", link: "" },
+                    { id: '2-2', time: "12:00", location: "淺草鰻魚飯", coords: [35.7128, 139.7947], desc: "★美食任務 #2: 鰻魚飯", type: "food", weather: "sunny", cost: 5000, memo: "一定要點特上！", bookingRef: "", link: "https://tabelog.com" },
+                    { id: '2-3', time: "15:00", location: "銀座", coords: [35.6717, 139.7644], desc: "步行者天國 • GINZA SIX", type: "activity", weather: "sunny", cost: 0, memo: "", bookingRef: "", link: "" },
+                    { id: '2-4', time: "19:00", location: "銀座炸豬排", coords: [35.6720, 139.7650], desc: "★美食任務 #5: 銀座炸豬排", type: "food", weather: "clear", cost: 3500, memo: "排隊名店", bookingRef: "", link: "" }
+                ]
+            },
+            {
+                id: 3, date: "12/21", dayOfWeek: "週日", title: "中目黑與惠比壽",
+                activities: [
+                    { id: '3-1', time: "10:00", location: "中目黑", coords: [35.6443, 139.6991], desc: "探索中目黑川步道 & 咖啡廳", type: "activity", weather: "cloudy", cost: 1200, memo: "Starbucks Reserve Roastery", bookingRef: "", link: "" },
+                    { id: '3-2', time: "13:00", location: "惠比壽", coords: [35.6467, 139.7101], desc: "★美食任務 #4: Mikawa 天婦羅", type: "food", weather: "cloudy", cost: 8000, memo: "板前座位", bookingRef: "RES-992", link: "" },
+                    { id: '3-3', time: "18:00", location: "惠比壽花園廣場", coords: [35.6424, 139.7132], desc: "聖誕點燈 & 聖誕市集", type: "activity", weather: "clear", cost: 0, memo: "Baccarat 水晶吊燈", bookingRef: "", link: "" }
+                ]
+            },
+            {
+                id: 4, date: "12/22", dayOfWeek: "週一", title: "雪國一日遊：越後湯澤",
+                activities: [
+                    { id: '4-1', time: "08:00", location: "東京 -> 越後湯澤", coords: [36.9360, 138.8095], desc: "上越新幹線 • 抵達雪國", type: "transport", weather: "snow", cost: 13000, memo: "廣域周遊券 Day 1", bookingRef: "SHINKANSEN-01", link: "" },
+                    { id: '4-2', time: "10:30", location: "GALA 湯澤", coords: [36.9511, 138.7948], desc: "滑雪場 (纜車, 雪盆) • ぽんしゅ館清酒", type: "activity", weather: "snow", cost: 6000, memo: "租借手套和雪靴", bookingRef: "", link: "" },
+                    { id: '4-3', time: "18:00", location: "返回東京", coords: [35.6812, 139.7671], desc: "新幹線回東京 • 飯店休息", type: "transport", weather: "clear", cost: 0, memo: "周遊券使用", bookingRef: "", link: "" }
+                ]
+            },
+            {
+                id: 5, date: "12/23", dayOfWeek: "週二", title: "東京塔與六本木",
+                activities: [
+                    { id: '5-1', time: "09:30", location: "麻布台之丘", coords: [35.6604, 139.7452], desc: "teamLab Borderless (已預約)", type: "activity", weather: "sunny", cost: 4200, memo: "不能穿高跟鞋", bookingRef: "TL-5566", link: "https://teamlab.art" },
+                    { id: '5-2', time: "14:00", location: "芝公園", coords: [35.6552, 139.7483], desc: "增上寺 (東京塔拍照點)", type: "activity", weather: "sunny", cost: 0, memo: "", bookingRef: "", link: "" },
+                    { id: '5-3', time: "19:00", location: "六本木", coords: [35.6606, 139.7292], desc: "六本木之丘點燈", type: "activity", weather: "clear", cost: 1800, memo: "展望台門票", bookingRef: "", link: "" },
+                    { id: '5-4', time: "20:30", location: "六本木夜景餐廳", coords: [35.6630, 139.7320], desc: "★美食任務 #3: 夜景晚餐", type: "food", weather: "clear", cost: 12000, memo: "靠窗位", bookingRef: "DIN-221", link: "" }
+                ]
+            },
+            {
+                id: 6, date: "12/24", dayOfWeek: "週三", title: "原宿與涉谷聖誕夜",
+                activities: [
+                    { id: '6-1', time: "10:00", location: "原宿 / 明治神宮", coords: [35.6691, 139.7029], desc: "明治神宮參拜 • 早午餐", type: "activity", weather: "sunny", cost: 2000, memo: "", bookingRef: "", link: "" },
+                    { id: '6-2', time: "13:00", location: "表參道 -> 涉谷", coords: [35.6662, 139.7126], desc: "表參道點燈 • 貓街散步", type: "activity", weather: "sunny", cost: 0, memo: "", bookingRef: "", link: "" },
+                    { id: '6-3', time: "16:30", location: "Shibuya Sky", coords: [35.6580, 139.7016], desc: "Shibuya Sky (已預約)", type: "activity", weather: "sunset", cost: 2200, memo: "日落時間 16:30", bookingRef: "SKY-888", link: "" },
+                    { id: '6-4', time: "19:00", location: "涉谷", coords: [35.6595, 139.6990], desc: "Parco, LoFt, 澀谷十字路口", type: "activity", weather: "clear", cost: 5000, memo: "聖誕購物", bookingRef: "", link: "" }
+                ]
+            },
+            {
+                id: 7, date: "12/25", dayOfWeek: "週四", title: "再見東京",
+                activities: [
+                    { id: '7-1', time: "09:00", location: "小網神社", coords: [35.6841, 139.7801], desc: "Check-out • 強運厄除", type: "activity", weather: "sunny", cost: 0, memo: "洗錢弁財天", bookingRef: "", link: "" },
+                    { id: '7-2', time: "12:00", location: "人形町今半", coords: [35.6865, 139.7825], desc: "★美食任務: 壽喜燒 (Hiyama)", type: "food", weather: "sunny", cost: 8000, memo: "最後的午餐", bookingRef: "LUNCH-777", link: "" },
+                    { id: '7-3', time: "15:00", location: "日本橋 -> 機場", coords: [35.6805, 139.7736], desc: "高島屋採買 • 15:30 N'EX", type: "transport", weather: "cloudy", cost: 3000, memo: "預留時間退稅", bookingRef: "", link: "" },
+                    { id: '7-4', time: "20:30", location: "成田機場", coords: [35.7719, 140.3929], desc: "飛機起飛", type: "transport", weather: "clear", cost: 0, memo: "", bookingRef: "", link: "" }
+                ]
+            }
+        ];
+
+        // --- Helpers ---
+        const formatMoney = (amount) => `¥${amount.toLocaleString()}`;
+
+        const Modal = ({ isOpen, onClose, children, title }) => {
+            if (!isOpen) return null;
+            return (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
+                        <div className="flex justify-between items-center p-5 border-b border-slate-100 bg-slate-50/50">
+                            <h3 className="font-bold text-xl text-slate-800 tracking-tight">{title}</h3>
+                            <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full transition text-slate-500 hover:text-slate-800"><Icons.X /></button>
+                        </div>
+                        <div className="p-6 overflow-y-auto custom-scroll">
+                            {children}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const MapComponent = ({ activeActivities, onMarkerClick, viewMode }) => {
+            const mapRef = useRef(null);
+            const markersRef = useRef({});
+
+            useEffect(() => {
+                if (!mapRef.current) {
+                    mapRef.current = L.map('map', {
+                        zoomControl: false,
+                        attributionControl: false
+                    }).setView([35.6895, 139.6917], 12);
+                    
+                    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                        attribution: '&copy; OpenStreetMap &copy; CARTO',
+                        subdomains: 'abcd',
+                        maxZoom: 19
+                    }).addTo(mapRef.current);
+                }
+
+                const map = mapRef.current;
+                Object.values(markersRef.current).forEach(marker => marker.remove());
+                markersRef.current = {};
+
+                const bounds = L.latLngBounds();
+
+                // If in overview mode, maybe show a simplified view or all points? 
+                // For now, we will show activeActivities which will be passed differently based on view
+                
+                activeActivities.forEach(act => {
+                    const isFood = act.type === 'food';
+                    const iconHtml = `
+                        <div style="
+                            background-color: ${isFood ? '#f59e0b' : '#6366f1'};
+                            width: ${viewMode === 'overview' ? '12px' : '24px'};
+                            height: ${viewMode === 'overview' ? '12px' : '24px'};
+                            border-radius: 50%;
+                            border: ${viewMode === 'overview' ? '1px' : '3px'} solid white;
+                            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+                        "></div>
+                    `;
+
+                    const icon = L.divIcon({
+                        className: 'custom-marker',
+                        html: iconHtml,
+                        iconSize: viewMode === 'overview' ? [12, 12] : [24, 24],
+                        iconAnchor: viewMode === 'overview' ? [6, 6] : [12, 12]
+                    });
+
+                    const marker = L.marker(act.coords, { icon }).addTo(map);
+                    
+                    if (viewMode !== 'overview') {
+                        marker.bindPopup(`<b>${act.location}</b><br>${act.time}`);
+                        marker.on('click', () => onMarkerClick(act.id));
+                    }
+                    
+                    markersRef.current[act.id] = marker;
+                    bounds.extend(act.coords);
+                });
+
+                if (activeActivities.length > 0) {
+                    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+                }
+                
+                // Fix map size on container resize
+                setTimeout(() => map.invalidateSize(), 100);
+
+            }, [activeActivities, viewMode]);
+
+            return <div id="map" className="w-full h-full bg-slate-200"></div>;
+        };
+
+        const Dashboard = ({ itinerary, onDayClick }) => {
+            // Calculated Stats
+            const totalCost = useMemo(() => {
+                return itinerary.reduce((sum, day) => 
+                    sum + day.activities.reduce((dSum, act) => dSum + (parseInt(act.cost) || 0), 0)
+                , 0);
+            }, [itinerary]);
+
+            const foodMissions = useMemo(() => {
+                let total = 0, completed = 0; // Assuming past dates are completed for demo, or we could add a 'checked' state
+                itinerary.forEach(day => day.activities.forEach(act => {
+                    if (act.type === 'food' && act.desc.includes('★')) {
+                        total++;
+                        // For demo: randomly mark some as done or all not done
+                        // Let's just list them
+                    }
+                }));
+                return total;
+            }, [itinerary]);
+
+            return (
+                <div className="p-6 md:p-10 max-w-7xl mx-auto h-full overflow-y-auto custom-scroll space-y-8">
+                    {/* Hero Section */}
+                    <div className="flex flex-col md:flex-row justify-between items-end pb-6 border-b border-slate-200">
+                        <div>
+                            <h1 className="text-4xl font-bold text-slate-800 mb-2">Tokyo Trip <span className="text-indigo-600">2025</span></h1>
+                            <p className="text-slate-500 font-medium">12月19日 - 12月25日 • 7 天 6 夜</p>
+                        </div>
+                        <div className="mt-4 md:mt-0 flex gap-4">
+                            <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col items-center min-w-[100px]">
+                                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">總預算</span>
+                                <span className="text-xl font-bold text-indigo-600">{formatMoney(totalCost)}</span>
+                            </div>
+                            <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col items-center min-w-[100px]">
+                                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">美食任務</span>
+                                <span className="text-xl font-bold text-amber-500">{foodMissions} <span className="text-xs text-slate-400">個</span></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Quick Access Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        {itinerary.map((day, idx) => (
+                            <button 
+                                key={day.id} 
+                                onClick={() => onDayClick(idx)}
+                                className="group relative bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all text-left overflow-hidden"
+                            >
+                                <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition">
+                                    <span className="text-4xl font-bold text-indigo-900">{idx + 1}</span>
+                                </div>
+                                <div className="text-xs font-bold text-indigo-600 mb-1 uppercase tracking-wider">Day {idx + 1} • {day.date}</div>
+                                <h3 className="font-bold text-slate-800 text-lg mb-2">{day.title}</h3>
+                                <div className="flex flex-wrap gap-1">
+                                    {day.activities.slice(0, 3).map((act, i) => (
+                                        <span key={i} className="text-[10px] px-2 py-1 bg-slate-100 text-slate-500 rounded-md truncate max-w-full">
+                                            {act.location}
+                                        </span>
+                                    ))}
+                                    {day.activities.length > 3 && <span className="text-[10px] px-2 py-1 bg-slate-100 text-slate-400 rounded-md">+{day.activities.length - 3}</span>}
+                                </div>
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Essentials / Notes Area (Placeholder for "Software Engineer" expansion) */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div className="bg-gradient-to-br from-indigo-600 to-indigo-700 text-white p-6 rounded-2xl shadow-lg col-span-1 lg:col-span-2 relative overflow-hidden">
+                             <div className="relative z-10">
+                                <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><Icons.Sun /> 天氣概況</h3>
+                                <div className="grid grid-cols-7 gap-2 text-center">
+                                    {itinerary.map((day, i) => {
+                                        const weather = day.activities[1]?.weather || 'sunny';
+                                        return (
+                                            <div key={i} className="flex flex-col items-center bg-white/10 p-2 rounded-lg backdrop-blur-sm">
+                                                <span className="text-[10px] opacity-70 mb-1">{day.date}</span>
+                                                <div className="my-1 scale-75">{
+                                                    weather === 'snow' ? <Icons.Snowflake /> : 
+                                                    weather === 'cloudy' ? <Icons.Cloud /> : <Icons.Sun />
+                                                }</div>
+                                                <span className="text-xs font-bold">{
+                                                     weather === 'snow' ? '-2°' : '10°'
+                                                }</span>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-center">
+                            <h3 className="text-lg font-bold text-slate-800 mb-4">行前檢查清單</h3>
+                            <ul className="space-y-3">
+                                <li className="flex items-center gap-3 text-sm text-slate-600">
+                                    <input type="checkbox" className="accent-indigo-600 w-4 h-4" checked readOnly />
+                                    <span>護照與 VJW 截圖</span>
+                                </li>
+                                <li className="flex items-center gap-3 text-sm text-slate-600">
+                                    <input type="checkbox" className="accent-indigo-600 w-4 h-4" />
+                                    <span>網卡 / ESIM 設定</span>
+                                </li>
+                                <li className="flex items-center gap-3 text-sm text-slate-600">
+                                    <input type="checkbox" className="accent-indigo-600 w-4 h-4" />
+                                    <span>JR Pass 兌換券</span>
+                                </li>
+                                <li className="flex items-center gap-3 text-sm text-slate-600">
+                                    <input type="checkbox" className="accent-indigo-600 w-4 h-4" />
+                                    <span>日幣現金 (¥100,000)</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const TimelineItem = ({ activity, onHover, onEdit }) => {
+            const isFood = activity.type === 'food';
+            
+            return (
+                <div 
+                    className={`group relative pl-6 sm:pl-8 pb-8 last:pb-0`}
+                    onMouseEnter={() => onHover(activity.id)}
+                    onMouseLeave={() => onHover(null)}
+                >
+                    {/* Line */}
+                    <div className="absolute left-[11px] top-8 bottom-0 w-[2px] bg-slate-200 group-last:hidden"></div>
+                    
+                    {/* Dot */}
+                    <div className={`absolute left-0 top-2 w-6 h-6 rounded-full border-4 border-white shadow-sm flex items-center justify-center z-10 
+                        ${isFood ? 'bg-amber-500' : 'bg-indigo-600'} transition-transform group-hover:scale-110`}>
+                        {isFood && <div className="text-white scale-50"><Icons.Utensils /></div>}
+                    </div>
+
+                    {/* Card */}
+                    <div className={`p-4 bg-white rounded-xl border transition-all duration-200 
+                        ${isFood ? 'border-amber-100 shadow-amber-50' : 'border-slate-100'} 
+                        shadow-sm hover:shadow-md hover:-translate-y-1 group/card`}>
+                        
+                        <div className="flex justify-between items-start mb-2">
+                            <div>
+                                <span className={`text-xs font-bold uppercase tracking-wider flex items-center gap-2
+                                    ${isFood ? 'text-amber-600' : 'text-indigo-600'}`}>
+                                    {activity.time}
+                                    {parseInt(activity.cost) > 0 && (
+                                        <span className="px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded text-[10px] flex items-center">
+                                            ¥{activity.cost.toLocaleString()}
+                                        </span>
+                                    )}
+                                </span>
+                                <h3 className="font-bold text-slate-800 text-lg leading-tight mt-1">
+                                    {activity.location}
+                                </h3>
+                            </div>
+                            
+                            <button 
+                                onClick={(e) => { e.stopPropagation(); onEdit(activity); }}
+                                className="opacity-0 group-hover/card:opacity-100 p-2 text-slate-400 hover:text-indigo-600 hover:bg-slate-50 rounded-lg transition-all"
+                            >
+                                <Icons.Edit />
+                            </button>
+                        </div>
+                        
+                        <p className="text-sm text-slate-600 leading-relaxed mb-3">
+                            {activity.desc}
+                        </p>
+
+                        {/* Detail Chips */}
+                        <div className="flex flex-wrap gap-2">
+                            {activity.bookingRef && (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-green-50 text-green-700 text-xs font-medium border border-green-100">
+                                    <Icons.Ticket /> Ref: {activity.bookingRef}
+                                </span>
+                            )}
+                            {activity.link && (
+                                <a href={activity.link} target="_blank" className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-50 text-blue-600 text-xs font-medium border border-blue-100 hover:bg-blue-100">
+                                    <Icons.Link /> 連結
+                                </a>
+                            )}
+                             {activity.memo && (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-50 text-slate-500 text-xs border border-slate-100 max-w-full truncate">
+                                    <Icons.FileText /> {activity.memo}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const EditForm = ({ activity, onSave, onDelete }) => {
+            const [formData, setFormData] = useState({ ...activity });
+
+            const handleChange = (e) => {
+                setFormData({ ...formData, [e.target.name]: e.target.value });
+            };
+
+            const toggleType = () => {
+                setFormData(prev => ({
+                    ...prev,
+                    type: prev.type === 'food' ? 'activity' : 'food'
+                }));
+            };
+
+            return (
+                <div className="space-y-5">
+                    {/* Main Info */}
+                    <div className="grid grid-cols-3 gap-4">
+                        <div className="col-span-1">
+                            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">時間</label>
+                            <input name="time" value={formData.time} onChange={handleChange} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none font-medium" />
+                        </div>
+                        <div className="col-span-2">
+                            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">地點名稱</label>
+                            <input name="location" value={formData.location} onChange={handleChange} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none font-bold text-slate-800" />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-bold text-slate-500 uppercase mb-1">行程描述</label>
+                        <textarea name="desc" value={formData.desc} onChange={handleChange} rows="2" className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none text-sm" />
+                    </div>
+
+                    {/* Details Section (The "Expert" Request) */}
+                    <div className="pt-4 border-t border-slate-100">
+                        <h4 className="text-xs font-bold text-indigo-600 uppercase tracking-wider mb-3 flex items-center gap-1"><Icons.FileText /> 詳細資訊</h4>
+                        
+                        <div className="grid grid-cols-2 gap-4 mb-3">
+                            <div>
+                                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">預算 (日幣)</label>
+                                <div className="relative">
+                                    <div className="absolute left-3 top-2.5 text-slate-400"><Icons.Yen /></div>
+                                    <input type="number" name="cost" value={formData.cost || ''} onChange={handleChange} className="w-full pl-8 p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" placeholder="0" />
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">訂位/訂票代號</label>
+                                <div className="relative">
+                                    <div className="absolute left-3 top-2.5 text-slate-400"><Icons.Ticket /></div>
+                                    <input name="bookingRef" value={formData.bookingRef || ''} onChange={handleChange} className="w-full pl-8 p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" placeholder="e.g. 123456" />
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div className="mb-3">
+                            <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">相關連結 (TableLog/Google Maps)</label>
+                            <div className="relative">
+                                <div className="absolute left-3 top-2.5 text-slate-400"><Icons.Link /></div>
+                                <input name="link" value={formData.link || ''} onChange={handleChange} className="w-full pl-8 p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-blue-600 underline" placeholder="https://..." />
+                            </div>
+                        </div>
+
+                         <div>
+                            <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">備註 (Memo)</label>
+                            <textarea name="memo" value={formData.memo || ''} onChange={handleChange} rows="2" className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" placeholder="記得帶護照..." />
+                        </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2">
+                        <label className="flex items-center gap-2 cursor-pointer select-none px-3 py-2 rounded-lg hover:bg-slate-50 transition">
+                            <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${formData.type === 'food' ? 'bg-amber-500 border-amber-600' : 'bg-white border-slate-300'}`}>
+                                {formData.type === 'food' && <span className="text-white text-xs">✓</span>}
+                            </div>
+                            <span className="text-sm font-medium text-slate-700">設為美食任務</span>
+                        </label>
+                    </div>
+
+                    <div className="flex gap-3 pt-6 border-t border-slate-100">
+                        {onDelete && (
+                            <button onClick={() => onDelete(activity.id)} className="px-4 py-2.5 text-red-500 hover:bg-red-50 rounded-xl text-sm font-medium transition flex items-center gap-2">
+                                <Icons.Trash /> 刪除
+                            </button>
+                        )}
+                        <div className="flex-1"></div>
+                        <button onClick={() => onSave(formData)} className="px-8 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-indigo-200 hover:bg-indigo-700 hover:shadow-indigo-300 transition transform hover:-translate-y-0.5">
+                            儲存變更
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [itinerary, setItinerary] = useState(initialItinerary);
+            const [view, setView] = useState('overview'); // 'overview' | 'day'
+            const [activeDayIndex, setActiveDayIndex] = useState(0);
+            const [hoveredItemId, setHoveredItemId] = useState(null);
+            
+            // Edit Modal State
+            const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+            const [editingActivity, setEditingActivity] = useState(null);
+            
+            const activeDay = itinerary[activeDayIndex];
+
+            // Helpers
+            const handleDaySwitch = (idx) => {
+                setActiveDayIndex(idx);
+                setView('day');
+            };
+
+            const handleEditClick = (activity) => {
+                setEditingActivity(activity);
+                setIsEditModalOpen(true);
+            };
+
+            const handleSaveEdit = (updatedActivity) => {
+                const updatedItinerary = [...itinerary];
+                const day = updatedItinerary[activeDayIndex];
+                
+                if (updatedActivity.id === 'new') {
+                    updatedActivity.id = `${day.id}-${Date.now()}`;
+                    day.activities.push(updatedActivity);
+                } else {
+                    const actIndex = day.activities.findIndex(a => a.id === updatedActivity.id);
+                    if (actIndex > -1) day.activities[actIndex] = updatedActivity;
+                }
+                
+                setItinerary(updatedItinerary);
+                setIsEditModalOpen(false);
+                setEditingActivity(null);
+            };
+
+            const handleDeleteActivity = (id) => {
+                const updatedItinerary = [...itinerary];
+                const day = updatedItinerary[activeDayIndex];
+                day.activities = day.activities.filter(a => a.id !== id);
+                setItinerary(updatedItinerary);
+                setIsEditModalOpen(false);
+            };
+
+            const handleAddNew = () => {
+                 setEditingActivity({
+                     id: 'new', time: '12:00', location: '新行程', desc: '', type: 'activity', 
+                     coords: [35.6895, 139.6917], weather: 'sunny', cost: 0, memo: '', bookingRef: '', link: ''
+                 });
+                 setIsEditModalOpen(true);
+            };
+
+            // Calculate map markers based on view
+            const mapActivities = useMemo(() => {
+                if (view === 'overview') {
+                    // Flatten all activities for overview map
+                    return itinerary.flatMap(day => day.activities);
+                }
+                return activeDay.activities;
+            }, [view, activeDay, itinerary]);
+
+            return (
+                <div className="h-screen w-full flex flex-col md:flex-row overflow-hidden bg-[#f0f2f5]">
+                    
+                    {/* LEFT / MAIN PANEL */}
+                    <div className="flex-col flex h-full w-full md:w-[500px] lg:w-[600px] xl:w-[700px] bg-slate-50 border-r border-slate-200 z-20 shadow-2xl relative">
+                        
+                        {/* Navigation Bar */}
+                        <div className="bg-white border-b border-slate-200 px-4 py-3 flex items-center gap-2 overflow-x-auto custom-scroll shrink-0">
+                            <button 
+                                onClick={() => setView('overview')}
+                                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all whitespace-nowrap
+                                    ${view === 'overview' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100'}`}
+                            >
+                                <Icons.Home /> 總覽
+                            </button>
+                            <div className="h-6 w-[1px] bg-slate-200 mx-1"></div>
+                            {itinerary.map((day, idx) => (
+                                <button
+                                    key={day.id}
+                                    onClick={() => handleDaySwitch(idx)}
+                                    className={`
+                                        flex flex-col items-center justify-center px-4 py-1 rounded-lg transition-all min-w-[60px]
+                                        ${view === 'day' && activeDayIndex === idx 
+                                            ? 'bg-white border-indigo-600 border-2 text-indigo-700 shadow-sm' 
+                                            : 'text-slate-500 hover:bg-slate-100 border border-transparent'}
+                                    `}
+                                >
+                                    <span className="text-[10px] font-bold uppercase opacity-70">Day {idx + 1}</span>
+                                    <span className="text-sm font-bold">{day.date}</span>
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* Content Area */}
+                        <div className="flex-1 overflow-hidden relative">
+                            {view === 'overview' ? (
+                                <Dashboard itinerary={itinerary} onDayClick={handleDaySwitch} />
+                            ) : (
+                                <div className="h-full flex flex-col animate-fade-in">
+                                    {/* Day Header */}
+                                    <div className="px-8 py-6 bg-white border-b border-slate-100 shrink-0">
+                                        <div className="flex justify-between items-start">
+                                            <div>
+                                                <h2 className="text-3xl font-bold text-slate-800">{activeDay.dayOfWeek}</h2>
+                                                <p className="text-indigo-600 font-medium text-lg mt-1">{activeDay.title}</p>
+                                            </div>
+                                            <button onClick={handleAddNew} className="flex items-center gap-1.5 text-sm font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-4 py-2 rounded-full transition">
+                                                <Icons.Plus /> 新增行程
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* Timeline */}
+                                    <div className="flex-1 overflow-y-auto custom-scroll p-6 sm:p-8 bg-slate-50/50">
+                                        {activeDay.activities.map(activity => (
+                                            <TimelineItem 
+                                                key={activity.id} 
+                                                activity={activity} 
+                                                onHover={setHoveredItemId}
+                                                onEdit={handleEditClick}
+                                            />
+                                        ))}
+                                        <div className="h-20"></div> {/* Spacer */}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* RIGHT PANEL: Map */}
+                    <div className="hidden md:block flex-1 relative bg-slate-200">
+                        {/* Map Mode Indicator */}
+                        <div className="absolute top-4 right-4 z-[400] bg-white/90 backdrop-blur px-4 py-2 rounded-full shadow-lg border border-slate-200 text-xs font-bold text-slate-600 pointer-events-none">
+                            {view === 'overview' ? '全行程概覽' : `Day ${activeDayIndex + 1} 地圖`}
+                        </div>
+                        
+                        <MapComponent 
+                            activeActivities={mapActivities} 
+                            hoveredId={hoveredItemId}
+                            onMarkerClick={() => {}} 
+                            viewMode={view}
+                        />
+                    </div>
+
+                    {/* Modal */}
+                    <Modal 
+                        isOpen={isEditModalOpen} 
+                        onClose={() => setIsEditModalOpen(false)}
+                        title={editingActivity?.id === 'new' ? "新增行程" : "編輯行程"}
+                    >
+                        {editingActivity && (
+                            <EditForm 
+                                activity={editingActivity} 
+                                onSave={handleSaveEdit} 
+                                onDelete={editingActivity.id !== 'new' ? handleDeleteActivity : null}
+                            />
+                        )}
+                    </Modal>
+
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
